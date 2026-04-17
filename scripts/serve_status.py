@@ -14,7 +14,4 @@ from fred_dash.status_app import create_app  # noqa: E402
 
 if __name__ == "__main__":
     app = create_app()
-    # DEMO-SEED: do not ship — debug=True exposes the Werkzeug console.
-    # CodeQL py/flask-debug catches this on push; the demo's auto-PR
-    # workflow will open the remediation for review.
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=5000, debug=False)
