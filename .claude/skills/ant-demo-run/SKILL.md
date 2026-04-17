@@ -209,19 +209,68 @@ open output/dashboard.html 2>/dev/null || xdg-open output/dashboard.html 2>/dev/
 Switch to the browser. Walk the four panels top-left, top-right, bottom-left,
 bottom-right. The bottom-right is the Fed→vol scatter answering Prompt B.
 
-### 3.2 HITL Checkpoint 3 — Ship the dashboard?
+### 3.2 Spawn the scoped fred-analyst agent (parallel memo)
+
+While the presenter walks the four panels, invoke the scoped macro-analyst
+agent defined at `.claude/agents/fred-analyst.md` to draft the client memo
+in parallel. Use the agent by name (Claude Code auto-delegates on exact
+name match):
+
+> Use the fred-analyst agent to write a one-page executive summary of the
+> Phillips Curve flattening and Fed-policy→volatility findings. Cite FRED
+> series IDs. Save to output/executive_summary.md.
+
+Alternative invocation if the presenter prefers explicit syntax:
+
+```
+@fred-analyst write the one-page executive summary of our Phillips
+Curve and Fed-vol findings to output/executive_summary.md
+```
+
+Or via the slash command:
+
+```
+/agents
+```
+
+then pick `fred-analyst` from the list. Use this path if you want to
+showcase the `/agents` picker UI to the audience.
+
+The scoped agent runs with **Read + Write(output/) only** — it cannot
+modify source, data, or workflows. The agent definition is version-
+controlled in `.claude/agents/` so compliance teams can review it like
+any other code.
+
+### 3.3 HITL Checkpoint 3 — Ship the dashboard?
 
 ```text
 ── APPROVAL REQUIRED (3 of 4) ────────────────────────────
-  Dashboard is open. Four panels, FRED sources cited,
-  self-contained HTML file. Ready to ship it, or adjust?
+  Dashboard is open and the fred-analyst agent is drafting
+  the client memo in parallel (scoped: read + write to
+  output/ only — no source or data access).
+
+  Four panels, FRED sources cited, self-contained HTML
+  file. Ready to ship the dashboard, or adjust?
 ──────────────────────────────────────────────────────────
 ```
 
+Narrate the HITL angle:
+
+> "While I was building the chart, Claude spawned a purpose-built
+> sub-agent with read-only access to the data and write-only access to
+> `output/`. Compliance teams review these agent definitions as code —
+> version-controlled, scoped, auditable. This same definition works
+> across Claude Code, the Agent SDK, and Managed Agents."
+
 ### Offramp if running hot (> 10:30)
 
-Skip the browser open. Reference the file path, say you'd share it after
-the meeting, and move straight to Phase 4.
+Skip the browser open **and** the agent spawn. Reference the file paths,
+say you'd share both after the meeting, and move straight to Phase 4.
+
+If only the agent spawn is eating time (agent taking > 45 s to respond),
+move to Phase 4 without waiting for the memo. It completes in the
+background and the finished `executive_summary.md` appears in `output/`
+by the time you wrap.
 
 ---
 
