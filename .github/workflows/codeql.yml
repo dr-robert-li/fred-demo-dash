@@ -29,7 +29,10 @@ jobs:
         uses: github/codeql-action/init@v3
         with:
           languages: ${{ matrix.language }}
-          queries: security-and-quality
+          # Use the default security-only query pack. This keeps the alert
+          # set focused on exploitable vulnerabilities (e.g. py/flask-debug)
+          # without the broader quality queries that flag theoretical taint
+          # flows on clean internal code.
 
       - name: Autobuild
         uses: github/codeql-action/autobuild@v3

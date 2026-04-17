@@ -2,15 +2,13 @@
 
 These are the tests the planted demo bug is designed to trip — the
 ``decade_correlations`` function must return finite values for each
-decade that has enough observations, and the 1970s must show the
+decade that has enough observations, and the 1960s must show the
 classic inverse Phillips relationship.
 """
 
 from __future__ import annotations
 
 import math
-
-import pandas as pd
 
 from fred_dash import phillips
 

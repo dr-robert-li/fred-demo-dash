@@ -79,7 +79,10 @@ def load_series(
         try:
             return load_from_api(series_id, start=start)
         except Exception as exc:  # pragma: no cover - network
-            log.warning("FRED API fetch failed for %s: %s. Falling back to CSV.", series_id, exc)
+            # Sanitise before logging so newline-style log-injection is impossible.
+            safe_sid = "".join(ch for ch in series_id if ch.isalnum() or ch in "._-")
+            log.warning("FRED API fetch failed for %s. Falling back to CSV.", safe_sid)
+            log.debug("Underlying exception: %r", exc)
     return load_from_csv(series_id, data_dir=data_dir)
 
 
