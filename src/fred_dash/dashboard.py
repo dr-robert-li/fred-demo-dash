@@ -323,3 +323,73 @@ def build_dashboard(
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.write_html(out, include_plotlyjs="cdn")
     return out
+
+
+def build_phillips_chart(
+    cpi: pd.Series,
+    unrate: pd.Series,
+    *,
+    output_path: str | Path = "output/dashboard.html",
+    title: str = "Phillips Curve — inflation vs unemployment, by decade",
+) -> Path:
+    """Render the single-panel Phillips-Curve scatter.
+
+    This is the canonical chart for the simplified demo arc: one question
+    ("show me the flattening of the Phillips Curve"), one chart, no
+    supporting panels. Reuses :func:`_add_phillips_panel` so the point
+    colours, regression overlays, and decade semantics stay identical to
+    the four-panel dashboard.
+    """
+    frame = build_phillips_frame(cpi, unrate)
+
+    fig = make_subplots(rows=1, cols=1)
+    _add_phillips_panel(fig, frame, row=1, col=1)
+
+    fig.update_layout(
+        title=dict(
+            text=title,
+            font=dict(size=22, color=branding.TEXT_PRIMARY, family=branding.PLOTLY_FONT_FAMILY),
+            x=0.5,
+        ),
+        paper_bgcolor=branding.PLOTLY_PAPER_BG,
+        plot_bgcolor=branding.PLOTLY_PLOT_BG,
+        font=dict(color=branding.PLOTLY_FONT_COLOR, family=branding.PLOTLY_FONT_FAMILY),
+        legend=dict(
+            bgcolor=branding.SURFACE_LIGHT,
+            bordercolor=branding.SURFACE_NEUTRAL,
+            borderwidth=1,
+            font=dict(size=11, color=branding.TEXT_PRIMARY),
+            title=dict(text="Decade"),
+        ),
+        height=640,
+        margin=dict(t=80, b=70, l=60, r=40),
+        annotations=[
+            dict(
+                text="Source: Federal Reserve Bank of St. Louis (FRED) — CPIAUCSL, UNRATE",
+                xref="paper",
+                yref="paper",
+                x=0.5,
+                y=-0.14,
+                showarrow=False,
+                xanchor="center",
+                font=dict(size=10, color=branding.TEXT_MUTED),
+            ),
+        ],
+    )
+    fig.update_xaxes(
+        title_text="Unemployment rate (%)",
+        gridcolor=branding.PLOTLY_GRID,
+        zerolinecolor=branding.PLOTLY_ZERO_LINE,
+        color=branding.TEXT_PRIMARY,
+    )
+    fig.update_yaxes(
+        title_text="Year-over-year inflation (%)",
+        gridcolor=branding.PLOTLY_GRID,
+        zerolinecolor=branding.PLOTLY_ZERO_LINE,
+        color=branding.TEXT_PRIMARY,
+    )
+
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.write_html(out, include_plotlyjs="cdn")
+    return out

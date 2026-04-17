@@ -9,9 +9,10 @@ The project ships three surfaces:
 
 1. **`fred_dash` Python package** — data loading (live FRED API with CSV
    fallback), YoY-inflation transforms, decade correlation analysis, and a
-   Plotly dashboard renderer.
-2. **Plotly HTML dashboard** — a single-file `dashboard.html` with three
-   interactive panels, professional dark theme, and NBER recession shading.
+   Plotly chart renderer.
+2. **Branded HTML dashboard** — a single-file `output/dashboard.html` with
+   the Phillips Curve scatter by decade on a warm light palette (Poppins /
+   Lora, FinTechCo v5 brand tokens).
 3. **Flask status service** — a lightweight `/health` and `/series/<id>`
    preview app for ops smoke-testing.
 
@@ -25,38 +26,44 @@ source .venv/bin/activate
 pip install -r requirements.txt
 pip install -e .
 
-# Build the dashboard (uses bundled CSVs if FRED_API_KEY is not set)
-python scripts/build_dashboard.py
+# Build the single-panel Phillips chart
+python scripts/build_dashboard.py --phillips-only --output output/dashboard.html
 open output/dashboard.html
 ```
 
-Set `FRED_API_KEY` in your environment to pull live data from the
-[FRED API](https://fred.stlouisfed.org/docs/api/api_key.html). Without it, the
-bundled CSV cache under `data/` is used — the API call and cache formats are
-interchangeable.
+Set `FRED_API_KEY` in your environment (or in `.env` — auto-loaded on import)
+to pull live data from the
+[FRED API](https://fred.stlouisfed.org/docs/api/api_key.html). Without a key,
+the bundled CSV cache under `data/` is used — the API call and cache formats
+are interchangeable.
+
+The CLI also supports the legacy four-panel dashboard for API users and
+rehearsals — omit `--phillips-only` to render the full layout:
+
+```bash
+python scripts/build_dashboard.py --output output/dashboard.html
+```
 
 ## Live dashboard server
 
-The project ships a lightweight live-reload server that renders a branded
-landing page (FinTechCo wordmark, Poppins/Lora, three FRED snapshot cards)
-and auto-refreshes the browser whenever anything under `output/` changes.
+A lightweight live-reload server renders a branded landing page at
+`http://localhost:3000`. The landing shows the **FinTechCo** wordmark until
+`output/dashboard.html` appears; as soon as it does, the chart embeds in
+full-width iframe and the browser auto-refreshes whenever the file is
+rewritten.
 
 ```bash
 python scripts/live_serve.py --port 3000
 # open http://localhost:3000
 ```
 
-- The landing pulls the latest FEDFUNDS, CPIAUCSL, and UNRATE values on
-  startup and displays them as hero cards.
-- When `output/dashboard.html` is written (e.g. by `build_dashboard.py`),
-  the browser refreshes and embeds it in an iframe.
-- When `output/executive_summary.md` appears, a memo section renders
-  underneath the dashboard.
-- Bind to `127.0.0.1` only by design — not exposed over the network.
+- Starts blank — no FRED snapshot cards, no placeholder text.
+- Embeds `output/dashboard.html` as soon as it exists.
+- Binds `127.0.0.1` only by design — not exposed over the network.
 
 The visual tokens (colours, fonts, decade-colour ramp) live in
-`src/fred_dash/branding.py` and are shared with the Plotly dashboard so
-the two surfaces stay in sync.
+`src/fred_dash/branding.py` and are shared with the Plotly chart so the two
+surfaces stay in sync.
 
 ## Running the status service
 
@@ -68,13 +75,14 @@ Endpoints:
 
 | Path | Description |
 | --- | --- |
-| `/` | Static status landing page |
+| `/` | Branded status landing page |
 | `/health` | JSON liveness probe |
 | `/series/<FEDFUNDS\|CPIAUCSL\|UNRATE>?limit=N` | Last N observations for an allow-listed series |
 
-`--debug` is available for local development only. **Never** run the status app
-with `--debug` in production — debug mode exposes the Werkzeug console, which is
-a remote-code-execution vector. The CodeQL `py/flask-debug` rule enforces this.
+`--debug` is available for local development only. **Never** run the status
+app with `--debug` in production — debug mode exposes the Werkzeug console,
+which is a remote-code-execution vector. The CodeQL `py/flask-debug` rule
+enforces this.
 
 ## Tests
 
@@ -82,12 +90,13 @@ a remote-code-execution vector. The CodeQL `py/flask-debug` rule enforces this.
 pytest tests/ -v
 ```
 
-The suite covers the loader, Phillips Curve transforms, the dashboard renderer,
-and the Flask app. The single most important empirical anchor is
+The suite covers the loader (including the `live_check` preflight helper),
+Phillips Curve transforms, the Plotly renderer, the Flask app, the branding
+tokens, and the landing page. The single most important empirical anchor is
 `test_1960s_shows_classic_phillips_relationship` — the 1960s correlation
 between year-over-year inflation and monthly unemployment should be strongly
-negative (r < −0.4). If that regresses, something upstream is wrong with date
-parsing, differencing, or decade assignment.
+negative (r < −0.4). If that regresses, something upstream is wrong with
+date parsing, differencing, or decade assignment.
 
 ## Project layout
 
@@ -96,13 +105,20 @@ fred-demo-dash/
 ├── .github/workflows/
 │   ├── ci.yml                      # pytest on push + PR
 │   ├── codeql.yml                  # CodeQL default analysis
-│   └── claude-security-review.yml  # Auto-fix PRs for CodeQL alerts via `claude -p`
+│   └── claude-security-review.yml  # (dormant) auto-fix PRs via claude -p
 ├── .claude/
 │   ├── skills/                     # ant-demo-* runnable skills
 │   └── agents/                     # scoped agent definitions
 ├── data/                           # CSV fallback cache for FEDFUNDS, CPIAUCSL, UNRATE
 ├── src/fred_dash/                  # Python package
+│   ├── branding.py                 # single source of truth for colour + type
+│   ├── dashboard.py                # Plotly chart builders
+│   ├── landing.py                  # render_landing() writes output/index.html
+│   ├── live_serve.py               # livereload server on :3000
+│   ├── loader.py                   # FRED API + CSV fallback
+│   └── phillips.py                 # transforms and decade correlations
 ├── scripts/                        # CLI entry-points
+├── fixtures/                       # non-ship reference memos
 ├── tests/                          # pytest suite
 ├── output/                         # generated HTML (gitignored)
 ├── requirements.txt
@@ -112,14 +128,16 @@ fred-demo-dash/
 
 ## Phillips Curve — the short version
 
-The Phillips Curve (Phillips, 1958) describes the historical inverse relationship
-between inflation and unemployment: when unemployment falls, wages and prices
-rise faster, and vice-versa. It was a cornerstone of 1960s monetary policy.
+The Phillips Curve (Phillips, 1958) describes the historical inverse
+relationship between inflation and unemployment: when unemployment falls,
+wages and prices rise faster, and vice-versa. It was a cornerstone of 1960s
+monetary policy.
 
 Empirically, the relationship broke in the 1970s (stagflation) and has
-*flattened* progressively since. This project quantifies that shift by computing
-Pearson correlations per decade over the same three series the Federal Reserve
-uses in its own analysis — `FEDFUNDS`, `CPIAUCSL`, `UNRATE`.
+*flattened* progressively since. This project quantifies that shift by
+computing Pearson correlations per decade over the two series that define
+the relationship — `CPIAUCSL` and `UNRATE` — with `FEDFUNDS` available for
+supporting analysis.
 
 Sources:
 
@@ -128,17 +146,10 @@ Sources:
 - [UNRATE — Unemployment Rate](https://fred.stlouisfed.org/series/UNRATE)
 - [NBER Business Cycle Dating Committee](https://www.nber.org/research/business-cycle-dating)
 
-## Automated security remediation
+## Brand credit
 
-`claude-security-review.yml` runs after every CodeQL analysis on `main`. If
-CodeQL raises an alert, the workflow installs the Claude Code CLI and invokes
-`claude -p` with the alert details. Claude reads the file, applies the minimal
-remediation, re-runs the test suite, and opens a pull request for a human to
-review and merge.
-
-This pattern keeps automated remediation *auditable* — the PR diff, the
-passing tests, and the human review gate are all preserved. The workflow
-requires a repository secret named `ANTHROPIC_API_KEY`.
+Visual design mirrors the FinTechCo Claude Code v5 deck — Poppins (headings),
+Lora (body), terracotta / blue / sage on an off-white ground.
 
 ## License
 

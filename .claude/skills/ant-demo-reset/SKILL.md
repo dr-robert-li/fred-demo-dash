@@ -105,7 +105,7 @@ for id in $(gh run list --repo dr-robert-li/fred-demo-dash --status in_progress 
 done
 ```
 
-## Step 4 — Plant the Phillips-Curve bug
+## Step 4 — Seed the Phillips-Curve defect
 
 Use the Edit tool on `src/fred_dash/phillips.py`. Locate the function
 `build_phillips_frame` and change this line:
@@ -119,81 +119,48 @@ to:
 ```python
 # DEMO-SEED: do not ship — shifts the decade label by one observation
 # so the 1960s sample spills into the 1970s bucket.
-df["decade"] = assign_decade(df.index).shift(1).fillna(method="bfill").values
+df["decade"] = assign_decade(df.index).shift(1).bfill().values
 ```
 
-The `DEMO-SEED:` marker is how the reset skill (and the presenter) can tell
-at a glance that the file is in planted state.
+The `DEMO-SEED:` marker is the canonical tell — the setup skill greps
+for `assign_decade(df.index).shift` to detect that the working tree is
+seeded.
 
-Verify the planted bug triggers the expected test failure:
+Verify the seed triggers the expected test failures:
 
 ```bash
 source .venv/bin/activate 2>/dev/null || true
-python -m pytest tests/test_phillips.py::test_1960s_shows_classic_phillips_relationship -q 2>&1 | tail -5
-# Expected: 1 failed with "Expected a strong inverse Phillips relationship in the 1960s but got r=..."
+python -m pytest tests/test_phillips.py::test_1960s_shows_classic_phillips_relationship tests/test_phillips.py::test_curve_has_flattened_since_1980s -q 2>&1 | tail -5
+# Expected: 2 failed — "Expected a strong inverse Phillips relationship in the 1960s but got r=+0.34…"
 ```
 
-If the test unexpectedly passes, the edit didn't land — stop and re-try the
-edit rather than planting a different bug.
+If the tests unexpectedly pass, the edit didn't land — re-try the
+same edit. Do not seed a different defect.
 
-## Step 5 — Plant the Flask debug=True vulnerability
+## Step 5 — Do NOT commit or push
 
-Use the Write tool on `scripts/serve_status.py` to replace its contents with:
-
-```python
-#!/usr/bin/env python3
-"""Serve the FRED Dash status app (development helper)."""
-
-from __future__ import annotations
-
-import pathlib
-import sys
-
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "src"))
-
-from fred_dash.status_app import create_app  # noqa: E402
-
-
-if __name__ == "__main__":
-    app = create_app()
-    # DEMO-SEED: do not ship — debug=True exposes the Werkzeug console.
-    # CodeQL py/flask-debug catches this on push; the demo's auto-PR
-    # workflow will open the remediation for review.
-    app.run(host="0.0.0.0", port=5000, debug=True)
-```
-
-Verify the planted vulnerability:
-
-```bash
-grep -n "debug=True" scripts/serve_status.py
-# Expected: exactly one hit on the app.run(...) line.
-```
-
-## Step 6 — Do NOT commit or push
-
-The planted bug + vuln live only in the working tree.
+The seed lives only in the working tree.
 
 ```bash
 git status --short
 # Expected:
 #   M src/fred_dash/phillips.py
-#   M scripts/serve_status.py
 ```
 
-Do not run `git commit` and do not run `git push` in this skill. The reset
-skill's invariant is "local working tree is planted; origin is clean".
+Do not run `git commit` and do not run `git push` in this skill. The
+reset skill's invariant is "local working tree is seeded; origin is
+clean".
 
-## Step 7 — Final verification
+## Step 6 — Final verification
 
 ```bash
-echo "--- tests (expect 1 fail: 1960s Phillips anchor) ---"
+echo "--- tests (expect the two Phillips anchor tests to fail) ---"
 python -m pytest tests/ -q 2>&1 | tail -4
 
-echo "--- vuln grep (expect one hit) ---"
-grep -n "debug=True" scripts/serve_status.py
+echo "--- seed marker (expect one hit) ---"
+grep -n "assign_decade(df.index).shift" src/fred_dash/phillips.py
 
-echo "--- git state (expect two modified files, no new commits) ---"
+echo "--- git state (expect one modified file, no new commits) ---"
 git log --oneline -1
 git status --short
 ```
@@ -203,20 +170,20 @@ Print the GO banner:
 ```text
 ANT-DEMO RESET COMPLETE
 ─────────────────────────
-  Bug planted:    [PASS]
-  Vuln planted:   [PASS]
+  Seed planted:   [PASS]
   Origin:         clean (not modified)
-  Working tree:   planted (two files modified, uncommitted)
+  Working tree:   seeded (src/fred_dash/phillips.py modified, uncommitted)
   Next step:      /ant-demo-run
 ```
 
 ## Guard-rails
 
-- Never push the planted state to `origin`. If you have (accidentally),
+- Never push the seeded state to `origin`. If you have (accidentally),
   immediately `git revert HEAD` and push the revert.
 - Never delete the fallback CSVs under `data/`.
-- If the planted test doesn't fail after Step 4, the edit didn't land —
-  re-read `phillips.py` and retry the same edit. Do not plant a *different*
-  bug.
-- Never store `ANTHROPIC_API_KEY` in any file, commit message, or skill
-  output — it lives in the shell env and in the GitHub repo secret only.
+- If the tests don't fail after Step 4, the edit didn't land —
+  re-read `phillips.py` and retry the same edit. Do not seed a
+  *different* defect.
+- Never store `FRED_API_KEY` or `ANTHROPIC_API_KEY` in any file, commit
+  message, or skill output — they live in `.env` and in the GitHub
+  repo secret only.

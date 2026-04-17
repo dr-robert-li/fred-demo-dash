@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from fred_dash.dashboard import build_dashboard as _build_dashboard
+from fred_dash.dashboard import build_phillips_chart as _build_phillips_chart
 from fred_dash.landing import render_landing as _render_landing
 from fred_dash.loader import load_all
 from fred_dash.status_app import run as _run_status
@@ -31,15 +32,31 @@ def build_dashboard(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip re-rendering the landing page after the dashboard is written",
     )
+    parser.add_argument(
+        "--phillips-only",
+        action="store_true",
+        help=(
+            "Render only the single-panel Phillips Curve scatter — the "
+            "canonical chart for the simplified demo. Default renders the "
+            "full four-panel dashboard."
+        ),
+    )
     args = parser.parse_args(argv)
 
     data = load_all(prefer_api=not args.no_api)
-    path = _build_dashboard(
-        cpi=data["CPIAUCSL"],
-        unrate=data["UNRATE"],
-        fedfunds=data["FEDFUNDS"],
-        output_path=args.output,
-    )
+    if args.phillips_only:
+        path = _build_phillips_chart(
+            cpi=data["CPIAUCSL"],
+            unrate=data["UNRATE"],
+            output_path=args.output,
+        )
+    else:
+        path = _build_dashboard(
+            cpi=data["CPIAUCSL"],
+            unrate=data["UNRATE"],
+            fedfunds=data["FEDFUNDS"],
+            output_path=args.output,
+        )
     print(f"Dashboard written to {path}")
 
     # Keep the live-view landing in sync with the freshly-built dashboard.

@@ -106,27 +106,43 @@ fi
 open http://localhost:3000 2>/dev/null || xdg-open http://localhost:3000 2>/dev/null || true
 ```
 
-## Step 5 — Detect demo starting state
+## Step 4b — Live FRED API smoke check
 
-The demo-day starting state has **exactly one planted bug** and
-**exactly one planted Flask `debug=True` vulnerability**. Detect both:
+The loader falls back to bundled CSVs on any network failure. That's
+safe for the demo, but the presenter needs to know *before* airtime
+whether they're rendering from the live API or the cache.
 
 ```bash
-echo "--- Planted bug check ---"
-python -m pytest tests/test_phillips.py::test_1960s_shows_classic_phillips_relationship tests/test_phillips.py::test_curve_has_flattened_since_1980s -q 2>&1 | tail -3
+python -c "from fred_dash.loader import live_check; ok, msg = live_check(); print(('PASS' if ok else 'WARN') + ': ' + msg)"
+```
 
-echo "--- Planted vulnerability check ---"
-grep -n "debug=True" src/fred_dash/status_app.py scripts/serve_status.py 2>&1 | head -5
+`PASS` → live API works. `WARN` → one of (a) key missing, (b) key
+set but API rejects it. Either way the demo runs; only the narration
+changes.
+
+## Step 5 — Detect demo starting state
+
+The demo starts from a working tree with one seeded defect in
+`src/fred_dash/phillips.py` that causes the 1960s Phillips correlation
+to come out positive instead of strongly negative. Detect it via the
+canonical marker:
+
+```bash
+echo "--- Starting-state marker ---"
+grep -n "assign_decade(df.index).shift" src/fred_dash/phillips.py | head -5
+
+echo "--- Test subset ---"
+python -m pytest tests/test_phillips.py::test_1960s_shows_classic_phillips_relationship tests/test_phillips.py::test_curve_has_flattened_since_1980s -q 2>&1 | tail -3
 ```
 
 Interpret the result:
 
-| Bug test | Vuln grep | State |
+| Marker grep | Test subset | State |
 | --- | --- | --- |
-| FAIL | 1 hit | **Demo-ready** — starting state is correctly planted |
-| PASS | 0 hits | **Clean baseline** — run `ant-demo-reset` to plant the demo starting state |
-| FAIL | 0 hits | Partial — vuln missing; run `ant-demo-reset` |
-| PASS | 1 hit | Partial — bug missing; run `ant-demo-reset` |
+| 1 hit | FAIL | **Demo-ready** — starting state is correctly seeded |
+| 0 hits | PASS | **Clean baseline** — run `ant-demo-reset` to seed the starting state |
+| 1 hit | PASS | Inconsistent — the marker is present but tests pass; inspect `phillips.py` manually |
+| 0 hits | FAIL | Inconsistent — the tests fail for a reason other than the expected seed; inspect `phillips.py` manually |
 
 ## Step 6 — Print GO/NO-GO summary
 
@@ -134,24 +150,29 @@ Interpret the result:
 ANT-DEMO SETUP COMPLETE
 ─────────────────────────
   Toolchain:         [PASS/FAIL]
-  Credentials:       [PASS/WARN/FAIL]
+  FRED_API_KEY:      [PASS/WARN]
+  Live FRED API:     [PASS/WARN]
   Package install:   [PASS/FAIL]
   Live view (:3000): [PASS/FAIL]
   Dashboard build:   [PASS/FAIL]
-  Starting state:    [DEMO-READY / CLEAN / PARTIAL]
+  Starting state:    [DEMO-READY / CLEAN / INCONSISTENT]
 
   Next step:
-    DEMO-READY  → invoke /ant-demo-run
-    CLEAN       → invoke /ant-demo-reset first
-    PARTIAL     → invoke /ant-demo-reset first
+    DEMO-READY     → invoke /ant-demo-run
+    CLEAN          → invoke /ant-demo-reset first
+    INCONSISTENT   → inspect src/fred_dash/phillips.py manually
 ```
 
 ## Common offramps
 
-- **If FRED API returns 429 on demo day:** remove `FRED_API_KEY` from the shell
-  so the loader falls back to the bundled CSVs — the audience cannot tell.
-- **If `gh auth status` fails:** run `gh auth login`; the demo needs it for the
-  CodeQL + PR phase.
-- **If the remote ANTHROPIC_API_KEY secret is missing:** the bug-fix push will
-  still work, CodeQL will still alert, but the auto-PR step will not fire.
-  That's the single most important thing to verify before airtime.
+- **If Live FRED API is WARN:** the demo still works on the bundled CSV
+  cache. The audience cannot tell unless you mention it.
+- **If Live view (:3000) is FAIL:** check `/tmp/fred-live-serve.log`. If
+  port 3000 is taken, `lsof -iTCP:3000 -sTCP:LISTEN` shows the culprit.
+- **If Starting state is CLEAN:** invoke `/ant-demo-reset` to seed the
+  defect, then re-run `/ant-demo-setup`.
+- **Optional advisory:** if the `ANTHROPIC_API_KEY` secret on
+  `dr-robert-li/fred-demo-dash` is missing, the dormant
+  `claude-security-review` workflow won't run. Not required for this
+  simplified demo, but tidy up if a rehearsal later reuses the
+  security arc.

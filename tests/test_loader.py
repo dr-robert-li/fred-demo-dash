@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+
 import pandas as pd
 import pytest
 
@@ -35,3 +37,29 @@ def test_load_all_returns_every_series(all_series):
 def test_source_label_mentions_fred():
     assert "FRED" in loader.source_label(using_api=False)
     assert "FRED" in loader.source_label(using_api=True)
+
+
+def test_live_check_reports_missing_key(monkeypatch):
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    ok, msg = loader.live_check()
+    assert ok is False
+    assert isinstance(msg, str)
+    assert "FRED_API_KEY" in msg
+    assert "CSV fallback" in msg
+
+
+def test_live_check_surfaces_exception_details(monkeypatch):
+    # Force a failure by pointing at a known-bad key; we only need the
+    # exception-surfacing behaviour, not the API itself.
+    monkeypatch.setenv("FRED_API_KEY", "deliberately-invalid-key")
+
+    def _boom(series_id: str, start: str = loader.DEFAULT_START) -> pd.Series:
+        raise RuntimeError("simulated FRED failure")
+
+    monkeypatch.setattr(loader, "load_from_api", _boom)
+    ok, msg = loader.live_check()
+    assert ok is False
+    assert isinstance(msg, str)
+    assert "RuntimeError" in msg
+    assert "simulated FRED failure" in msg
+    assert "fall back to csv" in msg.lower()

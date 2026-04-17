@@ -81,9 +81,42 @@ def load_series(
         except Exception as exc:  # pragma: no cover - network
             # Sanitise before logging so newline-style log-injection is impossible.
             safe_sid = "".join(ch for ch in series_id if ch.isalnum() or ch in "._-")
-            log.warning("FRED API fetch failed for %s. Falling back to CSV.", safe_sid)
-            log.debug("Underlying exception: %r", exc)
+            # Promote to ERROR with the exception class + message so the
+            # presenter can see WHY the live API failed. Still fall back
+            # to CSV so the demo survives.
+            log.error(
+                "FRED API fetch failed for %s (%s: %s). Falling back to CSV.",
+                safe_sid,
+                type(exc).__name__,
+                str(exc)[:200],
+            )
     return load_from_csv(series_id, data_dir=data_dir)
+
+
+def live_check(series_id: str = "FEDFUNDS") -> tuple[bool, str]:
+    """Surface the live-FRED status as (is_live, human_message).
+
+    Used by the setup skill's preflight smoke check so the presenter
+    learns *before* airtime whether they'll be rendering from the live
+    API or the bundled CSV cache.
+    """
+    if not os.environ.get("FRED_API_KEY"):
+        return False, "FRED_API_KEY not set — CSV fallback in use."
+    try:
+        series = load_from_api(series_id)
+        latest_date = series.index[-1]
+        if not isinstance(latest_date, pd.Timestamp):
+            latest_date = pd.to_datetime(latest_date)
+        return True, (
+            f"Live FRED API OK — {series_id} has {len(series)} obs, "
+            f"latest {latest_date.date()} = {float(series.iloc[-1]):.3f}."
+        )
+    except Exception as exc:
+        return False, (
+            f"FRED_API_KEY is set but the live fetch failed: "
+            f"{type(exc).__name__}: {str(exc)[:200]}. "
+            "Demo will fall back to CSV."
+        )
 
 
 def load_all(
