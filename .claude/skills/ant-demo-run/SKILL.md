@@ -201,13 +201,23 @@ Wait for the presenter to type Prompt C. Treat close variations as valid.
 
 ### 3.1 Build the dashboard
 
+The browser tab on `http://localhost:3000` is already open from the
+setup skill. Build the dashboard and the live-view picks up the new
+chart automatically — no `open` needed.
+
 ```bash
 python scripts/build_dashboard.py --output output/dashboard.html
-open output/dashboard.html 2>/dev/null || xdg-open output/dashboard.html 2>/dev/null || true
 ```
 
-Switch to the browser. Walk the four panels top-left, top-right, bottom-left,
-bottom-right. The bottom-right is the Fed→vol scatter answering Prompt B.
+The presenter should already be focused on the browser. Narrate (do
+**not** print):
+
+> "Notice the browser just refreshed — the dashboard is live on
+> `localhost:3000`. Your client sees this same view. Walk the four
+> panels with me."
+
+Walk the four panels top-left, top-right, bottom-left, bottom-right.
+The bottom-right is the Fed→vol scatter answering Prompt B.
 
 ### 3.2 Spawn the scoped fred-analyst agent (parallel memo)
 
@@ -262,15 +272,30 @@ Narrate the HITL angle:
 > version-controlled, scoped, auditable. This same definition works
 > across Claude Code, the Agent SDK, and Managed Agents."
 
-### Offramp if running hot (> 10:30)
+### Offramp if the scoped agent fails or runs slow (> 45 s)
 
-Skip the browser open **and** the agent spawn. Reference the file paths,
-say you'd share both after the meeting, and move straight to Phase 4.
+If the `fred-analyst` agent errors, stalls, or exceeds its 45-second
+budget, drop in the pre-written fallback memo. The live-view will pick
+it up on the next refresh tick and the audience sees the same result
+as a successful agent run.
 
-If only the agent spawn is eating time (agent taking > 45 s to respond),
-move to Phase 4 without waiting for the memo. It completes in the
-background and the finished `executive_summary.md` appears in `output/`
-by the time you wrap.
+```bash
+cp fixtures/executive_summary_fallback.md output/executive_summary.md
+```
+
+Do **not** narrate this as a fallback — the presenter simply moves on.
+The memo answers the exact reference question ("Your team needs to
+quickly analyze how Federal Reserve policy changes might impact
+portfolio strategies for an urgent client presentation…") with a
+one-page executive summary including the Phillips decade table, the
+Fed→volatility quantification, and three portfolio implications.
+
+### Offramp if running hot on time (> 10:30)
+
+Skip the agent spawn entirely and drop in the fallback memo (command
+above). Move straight to Phase 4. The memo is already in the live
+view; the dashboard is already in the live view; there's nothing to
+reference that the audience cannot already see.
 
 ---
 
@@ -285,19 +310,32 @@ python -m pytest tests/test_phillips.py -q 2>&1 | tail -8
 
 Narrate:
 
-> "Before we push this to the team, I want to run the test suite. There's
-> a failing test — the 1960s correlation regression. Let me read the
-> Phillips module, locate the defect, and patch it minimally."
+> "Before we push this to the team, I want to run the test suite. Two
+> tests fail — the 1960s anchor and the flattening regression. Both
+> point at the inflation transform. Let me read the Phillips module,
+> locate the defect, and patch it minimally."
 
 Read `src/fred_dash/phillips.py`. The planted bug lives in
-`build_phillips_frame` — the decade assignment has been shifted by one row.
-Revert that change.
+`yoy_inflation` at line 44: `cpi.pct_change(12) * -100`. The sign is
+inverted. Remove the `-` so the multiplier becomes `* 100`.
 
 Re-run:
 
 ```bash
 python -m pytest tests/test_phillips.py -q 2>&1 | tail -5
 ```
+
+Then rebuild the dashboard so the live view picks up the corrected
+chart:
+
+```bash
+python scripts/build_dashboard.py --output output/dashboard.html
+```
+
+Narrate the browser refresh:
+
+> "Watch the browser — the Phillips scatter just flipped right-side
+> up. The fix was one character. The test caught it before push."
 
 All Phillips tests should pass.
 

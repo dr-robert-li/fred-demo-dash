@@ -24,6 +24,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from fred_dash import branding
 from fred_dash.phillips import (
     DECADE_ORDER,
     build_phillips_frame,
@@ -36,15 +37,9 @@ from fred_dash.volatility import (
     summarise_findings,
 )
 
-DECADE_COLORS: dict[str, str] = {
-    "1960s": "#E63946",
-    "1970s": "#F4A261",
-    "1980s": "#2A9D8F",
-    "1990s": "#457B9D",
-    "2000s": "#6A4C93",
-    "2010s": "#1D3557",
-    "2020s": "#A8DADC",
-}
+# Brand-aligned decade ramp lives in branding.DECADE_COLORS; re-export
+# the local alias for readability inside this module.
+DECADE_COLORS: dict[str, str] = branding.DECADE_COLORS
 
 # Selected NBER recessions, for macro context shading.
 NBER_RECESSIONS: tuple[tuple[str, str], ...] = (
@@ -117,7 +112,7 @@ def _add_timeseries_panel(
             y=ts["fedfunds"],
             mode="lines",
             name="Fed Funds Rate",
-            line=dict(color="#F4A261", width=1.5),
+            line=dict(color=branding.PRIMARY, width=1.5),
             hovertemplate="Fed Funds: %{y:.2f}%<extra></extra>",
         ),
         row=row,
@@ -129,7 +124,7 @@ def _add_timeseries_panel(
             y=ts["unemployment"],
             mode="lines",
             name="Unemployment Rate",
-            line=dict(color="#A8DADC", width=1.5),
+            line=dict(color=branding.SECONDARY, width=1.5),
             hovertemplate="Unemployment: %{y:.2f}%<extra></extra>",
         ),
         row=row,
@@ -139,8 +134,7 @@ def _add_timeseries_panel(
         fig.add_vrect(
             x0=start,
             x1=end,
-            fillcolor="#FF6B6B",
-            opacity=0.12,
+            fillcolor=branding.RECESSION_SHADE,
             line_width=0,
             row=row,
             col=col,
@@ -181,11 +175,7 @@ def _add_heatmap_panel(
             z=arr,
             x=["Infl–Unemp", "Infl–FedFunds", "Unemp–FedFunds"],
             y=heatmap_decades,
-            colorscale=[
-                [0.0, "#E63946"],
-                [0.5, "#1a1a2e"],
-                [1.0, "#2A9D8F"],
-            ],
+            colorscale=branding.HEATMAP_COLORSCALE,
             zmin=-1,
             zmax=1,
             text=np.round(arr, 2),
@@ -273,15 +263,19 @@ def build_dashboard(
     vol_summary = _add_policy_volatility_panel(fig, cpi, unrate, fedfunds, row=2, col=2)
 
     fig.update_layout(
-        title=dict(text=title, font=dict(size=20, color="#FFFFFF"), x=0.5),
-        paper_bgcolor="#0d1117",
-        plot_bgcolor="#161b22",
-        font=dict(color="#C9D1D9", family="Inter, Arial, sans-serif"),
+        title=dict(
+            text=title,
+            font=dict(size=20, color=branding.TEXT_PRIMARY, family=branding.PLOTLY_FONT_FAMILY),
+            x=0.5,
+        ),
+        paper_bgcolor=branding.PLOTLY_PAPER_BG,
+        plot_bgcolor=branding.PLOTLY_PLOT_BG,
+        font=dict(color=branding.PLOTLY_FONT_COLOR, family=branding.PLOTLY_FONT_FAMILY),
         legend=dict(
-            bgcolor="#161b22",
-            bordercolor="#30363D",
+            bgcolor=branding.SURFACE_LIGHT,
+            bordercolor=branding.SURFACE_NEUTRAL,
             borderwidth=1,
-            font=dict(size=11),
+            font=dict(size=11, color=branding.TEXT_PRIMARY),
         ),
         height=900,
         annotations=[
@@ -296,7 +290,7 @@ def build_dashboard(
                 y=-0.055,
                 showarrow=False,
                 xanchor="center",
-                font=dict(size=9, color="#6E7681"),
+                font=dict(size=9, color=branding.TEXT_MUTED),
             ),
             dict(
                 text=vol_summary,
@@ -306,16 +300,24 @@ def build_dashboard(
                 y=0.02,
                 showarrow=False,
                 xanchor="right",
-                font=dict(size=10, color="#C9D1D9"),
-                bgcolor="rgba(22,27,34,0.85)",
-                bordercolor="#30363D",
+                font=dict(size=10, color=branding.TEXT_PRIMARY),
+                bgcolor="rgba(250, 249, 245, 0.92)",
+                bordercolor=branding.SURFACE_NEUTRAL,
                 borderwidth=1,
             ),
         ],
         margin=dict(t=80, b=70, l=50, r=50),
     )
-    fig.update_xaxes(gridcolor="#21262D", zerolinecolor="#30363D")
-    fig.update_yaxes(gridcolor="#21262D", zerolinecolor="#30363D")
+    fig.update_xaxes(
+        gridcolor=branding.PLOTLY_GRID,
+        zerolinecolor=branding.PLOTLY_ZERO_LINE,
+        color=branding.TEXT_PRIMARY,
+    )
+    fig.update_yaxes(
+        gridcolor=branding.PLOTLY_GRID,
+        zerolinecolor=branding.PLOTLY_ZERO_LINE,
+        color=branding.TEXT_PRIMARY,
+    )
 
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)

@@ -65,6 +65,18 @@ Confirm with the presenter before doing anything destructive:
 
 Only proceed on explicit "yes".
 
+## Step 0 — Stop the live view (localhost:3000)
+
+The live-reload server writes to `output/` and holds file handles on
+the iframe. Kill it before we hard-reset the working tree, then let
+the setup skill restart it fresh on the next run.
+
+```bash
+pkill -f 'fred_dash.live_serve' 2>/dev/null || true
+sleep 1
+pgrep -f 'fred_dash.live_serve' >/dev/null && echo "live view: still running (force-kill required)" || echo "live view: stopped"
+```
+
 ## Step 1 — Restore working tree to origin/main
 
 ```bash
@@ -74,7 +86,7 @@ git fetch origin main
 git rev-parse --abbrev-ref HEAD | grep -q '^main$' || git checkout main 2>/dev/null || git checkout -b main origin/main
 git reset --hard origin/main
 # Remove transient build artefacts only; keep CSV data intact.
-rm -f output/dashboard.html /tmp/preflight_dashboard.html
+rm -f output/dashboard.html output/index.html output/executive_summary.md /tmp/preflight_dashboard.html
 ```
 
 ## Step 2 — Remove local demo branches

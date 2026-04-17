@@ -35,6 +35,29 @@ Set `FRED_API_KEY` in your environment to pull live data from the
 bundled CSV cache under `data/` is used — the API call and cache formats are
 interchangeable.
 
+## Live dashboard server
+
+The project ships a lightweight live-reload server that renders a branded
+landing page (FinTechCo wordmark, Poppins/Lora, three FRED snapshot cards)
+and auto-refreshes the browser whenever anything under `output/` changes.
+
+```bash
+python scripts/live_serve.py --port 3000
+# open http://localhost:3000
+```
+
+- The landing pulls the latest FEDFUNDS, CPIAUCSL, and UNRATE values on
+  startup and displays them as hero cards.
+- When `output/dashboard.html` is written (e.g. by `build_dashboard.py`),
+  the browser refreshes and embeds it in an iframe.
+- When `output/executive_summary.md` appears, a memo section renders
+  underneath the dashboard.
+- Bind to `127.0.0.1` only by design — not exposed over the network.
+
+The visual tokens (colours, fonts, decade-colour ramp) live in
+`src/fred_dash/branding.py` and are shared with the Plotly dashboard so
+the two surfaces stay in sync.
+
 ## Running the status service
 
 ```bash

@@ -6,4 +6,5 @@ scipy>=1.10.0
 plotly>=5.18.0
 flask>=3.0.0
 requests>=2.31.0
+livereload>=2.6.3
 pytest>=7.4.0

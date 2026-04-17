@@ -5,7 +5,10 @@ from __future__ import annotations
 import argparse
 import sys
 
+from pathlib import Path
+
 from fred_dash.dashboard import build_dashboard as _build_dashboard
+from fred_dash.landing import render_landing as _render_landing
 from fred_dash.loader import load_all
 from fred_dash.status_app import run as _run_status
 
@@ -23,6 +26,11 @@ def build_dashboard(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Skip the live FRED API and use bundled CSVs only",
     )
+    parser.add_argument(
+        "--no-landing",
+        action="store_true",
+        help="Skip re-rendering the landing page after the dashboard is written",
+    )
     args = parser.parse_args(argv)
 
     data = load_all(prefer_api=not args.no_api)
@@ -33,6 +41,17 @@ def build_dashboard(argv: list[str] | None = None) -> int:
         output_path=args.output,
     )
     print(f"Dashboard written to {path}")
+
+    # Keep the live-view landing in sync with the freshly-built dashboard.
+    # The cache-buster in the iframe src depends on dashboard.html's mtime,
+    # so a re-render after every build is essential for the browser to
+    # pick up the new chart.
+    if not args.no_landing:
+        landing_path = _render_landing(
+            output_dir=Path(args.output).parent,
+            series=data,
+        )
+        print(f"Landing re-rendered: {landing_path}")
     return 0
 
 

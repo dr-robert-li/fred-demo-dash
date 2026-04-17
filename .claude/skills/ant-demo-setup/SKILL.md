@@ -78,8 +78,32 @@ pip install --quiet -e .
 ## Step 4 — Sanity run the pipeline
 
 ```bash
-python scripts/build_dashboard.py --no-api --output /tmp/preflight_dashboard.html
+python scripts/build_dashboard.py --no-api --output /tmp/preflight_dashboard.html --no-landing
 test -s /tmp/preflight_dashboard.html && echo "Dashboard build: PASS" || echo "Dashboard build: FAIL"
+```
+
+## Step 4a — Start the live view on localhost:3000
+
+This is the browser tab the client sees during the demo. Starts in the
+background so the presenter's shell stays free; auto-refreshes when
+Claude writes files into `output/`.
+
+```bash
+# Kill any previous instance, then start fresh.
+pkill -f 'fred_dash.live_serve' 2>/dev/null || true
+sleep 1
+nohup python scripts/live_serve.py --port 3000 > /tmp/fred-live-serve.log 2>&1 &
+sleep 2
+
+# Verify it responds.
+if curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000/ | grep -q "^200$"; then
+  echo "Live view: PASS  →  http://localhost:3000"
+else
+  echo "Live view: FAIL  →  see /tmp/fred-live-serve.log"
+fi
+
+# Open in the default browser (macOS). Safe no-op if it fails.
+open http://localhost:3000 2>/dev/null || xdg-open http://localhost:3000 2>/dev/null || true
 ```
 
 ## Step 5 — Detect demo starting state
@@ -112,6 +136,7 @@ ANT-DEMO SETUP COMPLETE
   Toolchain:         [PASS/FAIL]
   Credentials:       [PASS/WARN/FAIL]
   Package install:   [PASS/FAIL]
+  Live view (:3000): [PASS/FAIL]
   Dashboard build:   [PASS/FAIL]
   Starting state:    [DEMO-READY / CLEAN / PARTIAL]
 
