@@ -122,27 +122,36 @@ changes.
 
 ## Step 5 — Detect demo starting state
 
-The demo starts from a working tree with one seeded defect in
-`src/fred_dash/phillips.py` that causes the 1960s Phillips correlation
-to come out positive instead of strongly negative. Detect it via the
-canonical marker:
+The demo starts from a working tree with **two** seeded defects:
+
+1. A Phillips-Curve decade-shift in `src/fred_dash/phillips.py` that
+   drives the 1960s correlation positive instead of strongly negative.
+2. A Flask `debug=True` call in `scripts/serve_status.py` that CodeQL
+   catches via `py/flask-debug` once the working tree is pushed.
+
+Both are detected via marker greps:
 
 ```bash
-echo "--- Starting-state marker ---"
-grep -n "assign_decade(df.index).shift" src/fred_dash/phillips.py | head -5
+echo "--- Phillips seed ---"
+grep -n "assign_decade(df.index).shift" src/fred_dash/phillips.py | head -3
 
-echo "--- Test subset ---"
+echo "--- Flask seed ---"
+grep -n "debug=True" scripts/serve_status.py | head -3
+
+echo "--- Test subset (expect both to fail) ---"
 python -m pytest tests/test_phillips.py::test_1960s_shows_classic_phillips_relationship tests/test_phillips.py::test_curve_has_flattened_since_1980s -q 2>&1 | tail -3
+
+echo "--- Git state (expect both files modified, uncommitted) ---"
+git status --short
 ```
 
 Interpret the result:
 
-| Marker grep | Test subset | State |
-| --- | --- | --- |
-| 1 hit | FAIL | **Demo-ready** — starting state is correctly seeded |
-| 0 hits | PASS | **Clean baseline** — run `ant-demo-reset` to seed the starting state |
-| 1 hit | PASS | Inconsistent — the marker is present but tests pass; inspect `phillips.py` manually |
-| 0 hits | FAIL | Inconsistent — the tests fail for a reason other than the expected seed; inspect `phillips.py` manually |
+| Phillips grep | Flask grep | Tests | State |
+| --- | --- | --- | --- |
+| 1 hit | 1 hit | FAIL | **Demo-ready** — both seeds in place |
+| 0 hits | 0 hits | PASS | **Clean baseline** — run `ant-demo-reset` |
+| any other combination | | | Inconsistent — inspect both files manually |
 
 ## Step 6 — Print GO/NO-GO summary
 
@@ -171,8 +180,13 @@ ANT-DEMO SETUP COMPLETE
   port 3000 is taken, `lsof -iTCP:3000 -sTCP:LISTEN` shows the culprit.
 - **If Starting state is CLEAN:** invoke `/ant-demo-reset` to seed the
   defect, then re-run `/ant-demo-setup`.
-- **Optional advisory:** if the `ANTHROPIC_API_KEY` secret on
-  `dr-robert-li/fred-demo-dash` is missing, the dormant
-  `claude-security-review` workflow won't run. Not required for this
-  simplified demo, but tidy up if a rehearsal later reuses the
-  security arc.
+- **Required on remote:**
+  1. `ANTHROPIC_API_KEY` repo secret must exist on
+     `dr-robert-li/fred-demo-dash`. The `claude-security-review`
+     workflow needs it to run `claude -p` against the CodeQL alert.
+     Check with `gh secret list --repo dr-robert-li/fred-demo-dash`.
+  2. Settings → Actions → General → Workflow permissions →
+     *"Allow GitHub Actions to create and approve pull requests"*
+     must be enabled. Without it the auto-fix workflow succeeds at
+     generating the patch but fails at opening the PR. Verified once;
+     do not re-toggle.

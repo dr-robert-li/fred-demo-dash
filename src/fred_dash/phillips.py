@@ -103,10 +103,28 @@ def correlation_table(correlations: dict[str, float]) -> pd.DataFrame:
 
 
 def regression_line(sub: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, float]:
-    """Return (x_range, y_range, r) for a scatter regression overlay."""
-    from scipy import stats
+    """Return (x_range, y_range, r) for a scatter curve-of-best-fit overlay.
 
-    slope, intercept, r, _, _ = stats.linregress(sub["unemployment"], sub["inflation"])
-    x_range = np.linspace(sub["unemployment"].min(), sub["unemployment"].max(), 50)
-    y_range = slope * x_range + intercept
-    return x_range, y_range, float(r)
+    Fits a degree-2 polynomial (quadratic) to the ``(unemployment,
+    inflation)`` pairs rather than a straight line — a curve better
+    reflects the convex shape of the classic Phillips relationship.
+    The returned scalar ``r`` is still the Pearson correlation between
+    the raw pairs, so downstream callers (legend, hover tooltips)
+    continue to read it as the familiar "how correlated is this
+    decade" metric.
+
+    With fewer than 3 observations a quadratic is under-determined;
+    fall back to a flat line through the mean.
+    """
+    x = sub["unemployment"].to_numpy()
+    y = sub["inflation"].to_numpy()
+    r = float(sub["unemployment"].corr(sub["inflation"]))
+
+    x_range = np.linspace(x.min(), x.max(), 80)
+    if len(x) < 3:
+        y_range = np.full_like(x_range, fill_value=float(y.mean()))
+        return x_range, y_range, r
+
+    coeffs = np.polyfit(x, y, deg=2)
+    y_range = np.polyval(coeffs, x_range)
+    return x_range, y_range, r

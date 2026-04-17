@@ -117,62 +117,96 @@ df["decade"] = assign_decade(df.index).values
 to:
 
 ```python
-# DEMO-SEED: do not ship — shifts the decade label by one observation
+# DEMO-SEED: do not ship — shifts the decade label by 60 observations
 # so the 1960s sample spills into the 1970s bucket.
-df["decade"] = assign_decade(df.index).shift(1).bfill().values
+df["decade"] = assign_decade(df.index).shift(60).bfill().values
 ```
 
 The `DEMO-SEED:` marker is the canonical tell — the setup skill greps
-for `assign_decade(df.index).shift` to detect that the working tree is
-seeded.
+for `assign_decade(df.index).shift` to detect that the working tree
+is seeded.
 
-Verify the seed triggers the expected test failures:
+## Step 5 — Seed the Flask debug=True defect
+
+Use the Write tool on `scripts/serve_status.py` with the exact
+contents below. This replaces the clean shim with a version that
+imports the Flask app directly and runs it with `debug=True`. On
+push, CodeQL's `py/flask-debug` rule flags it and the
+`claude-security-review` workflow opens an auto-fix PR via
+`claude -p`.
+
+```python
+#!/usr/bin/env python3
+"""Serve the FRED Dash status app (development helper)."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from fred_dash.status_app import create_app  # noqa: E402
+
+
+if __name__ == "__main__":
+    app = create_app()
+    # DEMO-SEED: do not ship — debug=True exposes the Werkzeug console.
+    # CodeQL py/flask-debug catches this on push; the demo's auto-PR
+    # workflow will open the remediation for review.
+    app.run(host="0.0.0.0", port=5000, debug=True)
+```
+
+## Step 6 — Verify both seeds
 
 ```bash
 source .venv/bin/activate 2>/dev/null || true
-python -m pytest tests/test_phillips.py::test_1960s_shows_classic_phillips_relationship tests/test_phillips.py::test_curve_has_flattened_since_1980s -q 2>&1 | tail -5
-# Expected: 2 failed — "Expected a strong inverse Phillips relationship in the 1960s but got r=+0.34…"
-```
 
-If the tests unexpectedly pass, the edit didn't land — re-try the
-same edit. Do not seed a different defect.
-
-## Step 5 — Do NOT commit or push
-
-The seed lives only in the working tree.
-
-```bash
-git status --short
-# Expected:
-#   M src/fred_dash/phillips.py
-```
-
-Do not run `git commit` and do not run `git push` in this skill. The
-reset skill's invariant is "local working tree is seeded; origin is
-clean".
-
-## Step 6 — Final verification
-
-```bash
-echo "--- tests (expect the two Phillips anchor tests to fail) ---"
-python -m pytest tests/ -q 2>&1 | tail -4
-
-echo "--- seed marker (expect one hit) ---"
+echo "--- Phillips seed marker ---"
 grep -n "assign_decade(df.index).shift" src/fred_dash/phillips.py
 
-echo "--- git state (expect one modified file, no new commits) ---"
-git log --oneline -1
+echo "--- Flask seed marker ---"
+grep -n "debug=True" scripts/serve_status.py
+
+echo "--- Phillips tests (expect 2 fail) ---"
+python -m pytest tests/test_phillips.py::test_1960s_shows_classic_phillips_relationship tests/test_phillips.py::test_curve_has_flattened_since_1980s -q 2>&1 | tail -5
+
+echo "--- git state (expect both modified, no new commits) ---"
 git status --short
 ```
+
+Expected `git status --short`:
+
+```
+ M scripts/serve_status.py
+ M src/fred_dash/phillips.py
+```
+
+## Step 7 — Do NOT commit or push
+
+Both seeds live **only** in the working tree. The `/ant-demo-run`
+skill's Phase 5 `git add -A` plus `git push` is what carries them to
+origin during the demo — that's the beat the whole CodeQL flow hinges
+on. The reset skill stops short of that.
+
+```bash
+# Do NOT run these from reset:
+#   git commit -m ...
+#   git push origin main
+```
+
+## Step 8 — Final verification
 
 Print the GO banner:
 
 ```text
 ANT-DEMO RESET COMPLETE
 ─────────────────────────
-  Seed planted:   [PASS]
+  Phillips seed:  [PASS]
+  Flask seed:     [PASS]
   Origin:         clean (not modified)
-  Working tree:   seeded (src/fred_dash/phillips.py modified, uncommitted)
+  Working tree:   seeded (phillips.py + serve_status.py modified, uncommitted)
   Next step:      /ant-demo-run
 ```
 

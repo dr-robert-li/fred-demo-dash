@@ -114,13 +114,14 @@ assertions aloud — they say the 1960s correlation is positive when it
 should be `< -0.4`.
 
 Read `src/fred_dash/phillips.py`. The defect is in
-`build_phillips_frame`: the decade assignment line is
-`df["decade"] = assign_decade(df.index).shift(1).bfill().values`.
-The `.shift(1).bfill()` shifts every decade label by one observation,
-dragging the 1960s sample into the 1970s bucket and vice versa.
+`build_phillips_frame`: the decade assignment line calls
+`.shift(<N>).bfill()` on the result of `assign_decade(df.index)`. The
+shift offset is typically 60 (five years of monthly data), which
+drags the 1960s sample into the 1970s bucket and cascades through
+every subsequent decade.
 
-Fix: remove `.shift(1).bfill()` so the line reads
-`df["decade"] = assign_decade(df.index).values`.
+Fix: remove `.shift(N).bfill()` (and its `# DEMO-SEED` comment lines)
+so the line reads `df["decade"] = assign_decade(df.index).values`.
 
 Re-run tests:
 
@@ -148,23 +149,91 @@ Short, conversational check-in:
 
 Wait for presenter confirmation.
 
-### 5. Ship (6:00 – 7:00)
+### 5. Ship (6:00 – 7:30)
+
+Stage **all** modified files — there may be a second change in the
+working tree (a previous rebase, a local utility script tweak) that
+should travel with the fix. The presenter's editor also uses the
+`git add -A` pattern by convention.
 
 ```bash
-git add src/fred_dash/phillips.py
+git add -A
+git status --short
 git commit -m "fix: restore Phillips Curve decade alignment"
 git push origin main
 ```
 
-Watch the CI run briefly if the presenter wants to narrate the
-tests-gate-the-merge beat. Otherwise wrap.
+### 6. Watch the pipeline (7:30 – 10:00)
+
+Switch to the GitHub Actions tab in the browser
+(`https://github.com/dr-robert-li/fred-demo-dash/actions`). Narrate
+each event as it arrives:
+
+```bash
+gh run watch --repo dr-robert-li/fred-demo-dash --exit-status \
+  "$(gh run list --repo dr-robert-li/fred-demo-dash --limit 1 --json databaseId --jq '.[0].databaseId')" \
+  2>&1 | tail -20
+```
+
+Three workflows fire:
+
+1. **CI** — ~90 s. Green means the fix holds.
+2. **CodeQL** — ~90 s. Green, but it raises an alert on
+   `scripts/serve_status.py:20` (`py/flask-debug`). Werkzeug debug
+   console → remote code execution.
+3. **Claude Security Review** — ~60–90 s. Fetches the alert, runs
+   `claude -p` with the alert details, applies the minimal patch,
+   re-runs tests, and opens a pull request.
+
+Narrate:
+
+> "CI is green. CodeQL flagged a Werkzeug debug-mode exposure I
+> didn't notice. Claude Security Review picked it up, generated the
+> patch, and opened a PR."
+
+### 7. Review the PR (10:00 – 11:30)
+
+Flip to the Pull Requests tab. Open the auto-fix PR. Read the diff
+aloud — it is a one-line change: `debug=True` → `debug=False`. Call
+out:
+
+- The fix is minimal; no behaviour changes beyond the security issue.
+- A human reviewer — the presenter — still has to accept the merge.
+- The commit message, PR title, and PR body are all machine-written
+  yet audit-friendly.
+
+Optionally merge live:
+
+```bash
+gh pr merge <pr-number> --repo dr-robert-li/fred-demo-dash --squash --delete-branch
+```
+
+### 8. Close (11:30 – 12:30)
+
+No new tool calls. Three beats:
+
+- **Time saved.** Chart built, bug caught, security patched — minutes.
+- **Cost visibility.** Point at `anthropic/claude-code-monitoring-guide`
+  as the finance-conversation entry point.
+- **Governance.** Two HITL gates in the interactive session, one PR
+  review gate after autonomous remediation. Maker-checker.
 
 ## Hard guardrails
 
-- **Never** mention "planted", "demo bug", or "DEMO-SEED". The
-  defect was real within this session; leave the narrative there.
+- **Never** mention "planted", "demo bug", "DEMO-SEED", or "seeded
+  defect" in narration. Defects surfaced in the session are real;
+  leave the narrative there.
 - **Never** open a new HTML file in `output/`. One chart, one path.
 - **Never** paste an API key into chat, commit messages, or skill
   output. Keys live in `.env` and in the GitHub repo secret only.
-- **Never** exceed ~8 minutes. This is a simplified demo; the extra
-  time is a gift, not a requirement.
+- **Never** exceed ~13 minutes total. Phases 1–4 aim for ~6 min,
+  Phases 5–7 for ~5 min, Phase 8 close for ~1 min.
+- **Never** stage only `src/fred_dash/phillips.py` on the Phase-5
+  commit. Use `git add -A` so the working tree pushes in full. The
+  Claude Security Review workflow's value prop depends on the
+  `py/flask-debug` alert reaching the remote.
+- **Presenter-prerequisite:** the repo setting
+  *Settings → Actions → General → Workflow permissions →
+  "Allow GitHub Actions to create and approve pull requests"*
+  must be enabled on `dr-robert-li/fred-demo-dash`. Without it,
+  Phase 7's PR does not appear. Verified once; do not re-toggle.
