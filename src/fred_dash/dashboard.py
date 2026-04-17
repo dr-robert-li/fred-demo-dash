@@ -1,8 +1,18 @@
 """Interactive Plotly dashboard builder for the FRED analytics project.
 
-Emits a single standalone ``dashboard.html`` file: three panels (Phillips
-Curve scatter, Fed Funds vs Unemployment time series, decade correlation
-heatmap) with a dark professional theme and FRED source citations.
+Emits a single standalone ``dashboard.html`` file with four panels:
+
+    1. Phillips Curve scatter, by decade, with per-decade regression lines
+       — answers the first demo question (flattening of the Phillips Curve).
+    2. Fed Funds Rate vs Unemployment Rate time series, NBER recession
+       shading for macro context.
+    3. Decade × variable correlation heatmap for quick structural-break
+       comparison across (inflation, unemployment, fed funds).
+    4. Federal Reserve policy action vs macro volatility scatter — answers
+       the second demo question (can we quantify how Fed policy changes
+       impact market volatility).
+
+Styled with a dark professional theme and FRED source citations throughout.
 """
 
 from __future__ import annotations
@@ -19,6 +29,11 @@ from fred_dash.phillips import (
     build_phillips_frame,
     decade_correlations,
     regression_line,
+)
+from fred_dash.volatility import (
+    policy_volatility_correlations,
+    policy_volatility_frame,
+    summarise_findings,
 )
 
 DECADE_COLORS: dict[str, str] = {
@@ -184,15 +199,54 @@ def _add_heatmap_panel(
     )
 
 
+def _add_policy_volatility_panel(
+    fig: go.Figure,
+    cpi: pd.Series,
+    unrate: pd.Series,
+    fedfunds: pd.Series,
+    row: int,
+    col: int,
+) -> str:
+    """Scatter |ΔFedFunds| against inflation volatility, coloured by decade.
+
+    Returns a short text summary the caller can surface as an annotation.
+    """
+    frame = policy_volatility_frame(cpi, unrate, fedfunds)
+    for decade in DECADE_ORDER:
+        sub = frame[frame["decade"] == decade]
+        if len(sub) < 12:
+            continue
+        color = DECADE_COLORS.get(decade, "#888888")
+        fig.add_trace(
+            go.Scatter(
+                x=sub["fedfunds_abs_change"],
+                y=sub["inflation_vol"],
+                mode="markers",
+                name=decade,
+                marker=dict(color=color, size=4, opacity=0.65),
+                legendgroup=decade,
+                showlegend=False,
+                hovertemplate=(
+                    f"<b>{decade}</b><br>|ΔFed|: %{{x:.2f}} pp<br>"
+                    "Infl vol (σ): %{y:.2f}<extra></extra>"
+                ),
+            ),
+            row=row,
+            col=col,
+        )
+    table = policy_volatility_correlations(frame)
+    return summarise_findings(table)
+
+
 def build_dashboard(
     cpi: pd.Series,
     unrate: pd.Series,
     fedfunds: pd.Series,
     *,
     output_path: str | Path = "output/dashboard.html",
-    title: str = "FRED Economic Analysis Dashboard — Phillips Curve & Macro Indicators",
+    title: str = "FRED Economic Analysis Dashboard — Phillips Curve & Macro Volatility",
 ) -> Path:
-    """Compose the three-panel dashboard and write it to ``output_path``."""
+    """Compose the four-panel dashboard and write it to ``output_path``."""
     frame = build_phillips_frame(cpi, unrate)
 
     fig = make_subplots(
@@ -202,7 +256,7 @@ def build_dashboard(
             "Phillips Curve: Inflation vs Unemployment by Decade",
             "Federal Funds Rate vs Unemployment Rate (1960–present)",
             "Decade Correlation Heatmap (Inflation, Unemployment, Fed Funds)",
-            "",
+            "Fed Policy Action (|ΔFed|) vs Inflation Volatility",
         ],
         specs=[
             [{"type": "scatter"}, {"type": "scatter"}],
@@ -216,6 +270,7 @@ def build_dashboard(
     _add_phillips_panel(fig, frame, row=1, col=1)
     _add_timeseries_panel(fig, fedfunds, unrate, row=1, col=2)
     _add_heatmap_panel(fig, frame, fedfunds, row=2, col=1)
+    vol_summary = _add_policy_volatility_panel(fig, cpi, unrate, fedfunds, row=2, col=2)
 
     fig.update_layout(
         title=dict(text=title, font=dict(size=20, color="#FFFFFF"), x=0.5),
@@ -242,6 +297,19 @@ def build_dashboard(
                 showarrow=False,
                 xanchor="center",
                 font=dict(size=9, color="#6E7681"),
+            ),
+            dict(
+                text=vol_summary,
+                xref="paper",
+                yref="paper",
+                x=0.98,
+                y=0.02,
+                showarrow=False,
+                xanchor="right",
+                font=dict(size=10, color="#C9D1D9"),
+                bgcolor="rgba(22,27,34,0.85)",
+                bordercolor="#30363D",
+                borderwidth=1,
             ),
         ],
         margin=dict(t=80, b=70, l=50, r=50),

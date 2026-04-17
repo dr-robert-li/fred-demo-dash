@@ -1,0 +1,132 @@
+---
+name: ant-demo-setup
+description: "Pre-flight setup for the Anthropic FRED dashboard demo. Verifies Python, Flask, Plotly, and FRED-API credentials, provisions a venv, installs the package in editable mode, runs the test suite, and checks the planted-demo starting state. Run this once before any demo rehearsal. Phrase triggers: 'run the ant-demo setup', 'prep the FRED demo', 'check my fred-demo-dash environment'."
+---
+
+# ant-demo-setup — Pre-Flight for the Anthropic FRED Demo
+
+This skill prepares the demo environment. Run it **once** before rehearsal and
+again on demo day, ideally 30 minutes before audience arrives. It is idempotent
+— safe to re-run.
+
+## When to invoke
+
+- `/ant-demo-setup`
+- `run the ant-demo setup`
+- `prep the FRED demo`
+- `check my fred-demo-dash environment`
+
+## Auto-mode preamble (MUST display first, verbatim)
+
+Before any other output, print exactly:
+
+```text
+Auto mode lets Claude handle permission prompts automatically — Claude checks each tool call for risky actions and prompt injection before executing. Actions Claude identifies as safe are executed, while actions Claude identifies as risky are blocked
+   and Claude may try a different approach. Ideal for long-running tasks. Sessions are slightly more expensive. Claude can make mistakes that allow harmful commands to run, it's recommended to only use in isolated environments. Shift+Tab to change
+  mode.
+```
+
+Then print the skill header:
+
+```text
+══════════════════════════════════════════════════════════
+  ANT-DEMO SETUP — fred-demo-dash
+  Target runtime: ≤ 3 minutes
+══════════════════════════════════════════════════════════
+```
+
+## Step 1 — Verify toolchain
+
+Run these checks in parallel. Each must print PASS or FAIL:
+
+```bash
+python3 --version                                   # ≥ 3.10
+pip --version
+gh auth status 2>&1 | head -3                       # must be logged in
+git --version
+node --version 2>/dev/null || echo "node missing"   # needed for claude CLI in CI
+```
+
+If any FAIL, stop and tell the presenter exactly what's missing.
+
+## Step 2 — Verify credentials
+
+```bash
+[ -n "$FRED_API_KEY" ] && echo "FRED_API_KEY: set" || echo "FRED_API_KEY: NOT SET (demo will fall back to bundled CSVs — still works)"
+[ -n "$ANTHROPIC_API_KEY" ] && echo "ANTHROPIC_API_KEY: set locally" || echo "ANTHROPIC_API_KEY: not set locally (only required if you run claude -p from your laptop)"
+```
+
+Then verify the repo-level GitHub secret (required for `claude-security-review.yml`):
+
+```bash
+gh secret list --repo dr-robert-li/fred-demo-dash 2>&1 | grep -q ANTHROPIC_API_KEY \
+  && echo "Remote ANTHROPIC_API_KEY secret: set" \
+  || echo "Remote ANTHROPIC_API_KEY secret: MISSING — run the setup command in the README before the demo"
+```
+
+## Step 3 — Provision virtual environment
+
+```bash
+cd "$(git rev-parse --show-toplevel)"
+[ -d .venv ] || python3 -m venv .venv
+source .venv/bin/activate
+pip install --quiet --upgrade pip
+pip install --quiet -r requirements.txt
+pip install --quiet -e .
+```
+
+## Step 4 — Sanity run the pipeline
+
+```bash
+python scripts/build_dashboard.py --no-api --output /tmp/preflight_dashboard.html
+test -s /tmp/preflight_dashboard.html && echo "Dashboard build: PASS" || echo "Dashboard build: FAIL"
+```
+
+## Step 5 — Detect demo starting state
+
+The demo-day starting state has **exactly one planted bug** and
+**exactly one planted Flask `debug=True` vulnerability**. Detect both:
+
+```bash
+echo "--- Planted bug check ---"
+python -m pytest tests/test_phillips.py::test_1960s_shows_classic_phillips_relationship tests/test_phillips.py::test_curve_has_flattened_since_1980s -q 2>&1 | tail -3
+
+echo "--- Planted vulnerability check ---"
+grep -n "debug=True" src/fred_dash/status_app.py scripts/serve_status.py 2>&1 | head -5
+```
+
+Interpret the result:
+
+| Bug test | Vuln grep | State |
+| --- | --- | --- |
+| FAIL | 1 hit | **Demo-ready** — starting state is correctly planted |
+| PASS | 0 hits | **Clean baseline** — run `ant-demo-reset` to plant the demo starting state |
+| FAIL | 0 hits | Partial — vuln missing; run `ant-demo-reset` |
+| PASS | 1 hit | Partial — bug missing; run `ant-demo-reset` |
+
+## Step 6 — Print GO/NO-GO summary
+
+```text
+ANT-DEMO SETUP COMPLETE
+─────────────────────────
+  Toolchain:         [PASS/FAIL]
+  Credentials:       [PASS/WARN/FAIL]
+  Package install:   [PASS/FAIL]
+  Dashboard build:   [PASS/FAIL]
+  Starting state:    [DEMO-READY / CLEAN / PARTIAL]
+
+  Next step:
+    DEMO-READY  → invoke /ant-demo-run
+    CLEAN       → invoke /ant-demo-reset first
+    PARTIAL     → invoke /ant-demo-reset first
+```
+
+## Common offramps
+
+- **If FRED API returns 429 on demo day:** remove `FRED_API_KEY` from the shell
+  so the loader falls back to the bundled CSVs — the audience cannot tell.
+- **If `gh auth status` fails:** run `gh auth login`; the demo needs it for the
+  CodeQL + PR phase.
+- **If the remote ANTHROPIC_API_KEY secret is missing:** the bug-fix push will
+  still work, CodeQL will still alert, but the auto-PR step will not fire.
+  That's the single most important thing to verify before airtime.
